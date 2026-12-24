@@ -47,3 +47,14 @@ header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#fbf5
 nav{background:#fbf5e8ee;border-top:2px solid var(--gold)}
 #toasts{position:fixed;inset-inline:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
 .toast{background:var(--ink);color:var(--ivory);padding:8px 16px;border-radius:12px;text-align:center}
+/* المرحلة 2: التحكم فوق المشهد ثلاثي الأبعاد */
+body.world3d #lobby{display:none}
+#scene{touch-action:none}
+#app{pointer-events:none}
+#app header,#previewBar,#timeNote,nav,#memory{pointer-events:auto}
+#app:has(#memory:not([hidden])) .game{display:none}
+.stick{position:absolute;left:18px;bottom:calc(84px + env(safe-area-inset-bottom,0px));width:116px;height:116px;border-radius:50%;background:#fbf5e899;border:3px solid var(--gold);pointer-events:auto;touch-action:none;user-select:none}
+.stick i{position:absolute;left:34px;top:34px;width:42px;height:42px;border-radius:50%;background:var(--gold)}
+.act,.wave{position:absolute;right:18px;pointer-events:auto;border:3px solid var(--gold);border-radius:99px;background:var(--ivory);font-weight:800}
+.act{bottom:calc(92px + env(safe-area-inset-bottom,0px));min-height:60px;padding:8px 22px}
+.wave{bottom:calc(166px + env(safe-area-inset-bottom,0px));width:54px;height:54px}
