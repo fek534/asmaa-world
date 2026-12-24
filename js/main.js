@@ -5,7 +5,7 @@ import { $, toast, showScreen, initUI, showProfileForm, enterApp, renderDoors } 
 
 let backend = null;
 let syncing = false;
-let sceneStarted = false;
+let world = null;
 
 // محاولة التنفيذ مع رسالة واضحة عند الفشل
 async function attempt(task, message) {
@@ -95,54 +95,150 @@ async function onUser(user) {
   else showProfileForm(user);
 }
 
-// مشهد تجريبي خفيف، يُستبدل في المرحلة 2
+// المشهد ثلاثي الأبعاد يُبنى مرة واحدة، واللاعب يتجدد مع كل دخول
 async function startScene() {
-  if (sceneStarted) return;
-  sceneStarted = true;
   try {
-    const THREE = await import('three');
-    const renderer = new THREE.WebGLRenderer({ canvas: $('scene'), powerPreference: 'low-power' });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf6ead2);
-    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 50);
-    camera.position.set(0, 2.4, 8);
-    const light = new THREE.DirectionalLight(0xffe2a8, 1.5);
-    light.position.set(3, 6, 4);
-    scene.add(new THREE.HemisphereLight(0xfff6e0, 0x8a6238, 2.2), light);
-
-    const add = (geometry, color, x, y, z, metalness = 0) => {
-      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, metalness, roughness: 0.4 }));
-      mesh.position.set(x, y, z);
-      scene.add(mesh);
-      return mesh;
-    };
-    add(new THREE.CircleGeometry(12, 48), 0xb98754, 0, 0, 0).rotation.x = -Math.PI / 2;
-    add(new THREE.TorusGeometry(2.4, 0.18, 10, 40, Math.PI), 0xd4af5a, 0, 3, -2, 0.4);
-    const column = new THREE.CylinderGeometry(0.18, 0.22, 3, 16);
-    for (const x of [-2.4, 2.4]) add(column, 0xf3e8d0, x, 1.5, -2);
-
-    const ball = new THREE.SphereGeometry(0.34, 20, 16);
-    const balloons = Array.from({ length: 10 }, (_, i) =>
-      add(ball, [0x9e2f4f, 0xd4af5a, 0xf2b8c6, 0xfff3d0][i % 4],
-        (i % 2 ? 1 : -1) * (1.2 + (i % 5) * 0.45), 2 + (i % 4) * 0.7, -1 - (i % 3)));
-
-    const resize = () => {
-      renderer.setSize(innerWidth, innerHeight, false);
-      camera.aspect = innerWidth / innerHeight;
-      camera.updateProjectionMatrix();
-    };
-    addEventListener('resize', resize);
-    resize();
-
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    renderer.setAnimationLoop((t) => {
-      if (!calm) balloons.forEach((b, i) => { b.position.y = 2 + (i % 4) * 0.7 + Math.sin(t / 900 + i) * 0.15; });
-      renderer.render(scene, camera);
-    });
+    world ??= buildWorld();
+    (await world).setPlayer({ role: state.role, ...state.profile });
   } catch (error) {
-    console.warn('تعذّر تشغيل المشهد ثلاثي الأبعاد', error);
+    console.warn(error);
+    world = null;
+    document.body.classList.remove('world3d');
+    toast('تعذّر تشغيل المشهد ثلاثي الأبعاد');
   }
+}
+
+async function buildWorld() {
+  const [THREE, { createMaterials }, { createLobby }, { createAvatar }, { createControls }] = await Promise.all([
+    import('three'), import('./textures.js'), import('./zones/lobby.js'), import('./avatar.js'), import('./controls.js')
+  ]);
+  const renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.25;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xf6ead2);
+  // بيئة انعكاس دافئة حتى يظهر الذهب لامعاً
+  const sky = document.createElement('canvas');
+  sky.width = 256; sky.height = 128;
+  const g = sky.getContext('2d');
+  const gradient = g.createLinearGradient(0, 0, 0, 128);
+  gradient.addColorStop(0, '#fffaf0');
+  gradient.addColorStop(0.5, '#f0d49a');
+  gradient.addColorStop(1, '#8a5a33');
+  g.fillStyle = gradient;
+  g.fillRect(0, 0, 256, 128);
+  const environment = new THREE.CanvasTexture(sky);
+  environment.mapping = THREE.EquirectangularReflectionMapping;
+  environment.colorSpace = THREE.SRGBColorSpace;
+  scene.environment = environment;
+  scene.environmentIntensity = 0.6;
+
+  const sun = new THREE.DirectionalLight(0xffe8bd, 1.5);
+  sun.position.set(5, 12, 6);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, far: 35 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = 0.03;
+  scene.add(sun, new THREE.HemisphereLight(0xfff4dc, 0xa8794a, 1.4));
+
+  const lobby = createLobby(scene, createMaterials());
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 60);
+  const active = () => !$('app').hidden && state.zone === 'lobby';
+  const controls = createControls($('scene'), $('app'), active);
+  document.body.classList.add('world3d');
+
+  let avatar = null, seat = null, near = null, heading = Math.PI, plaqueTimer = 0, last = 0, snap = true;
+  const player = { x: 0, z: 4 };
+  const look = { x: 0, z: 4 };
+  const api = {
+    toast,
+    openMemory: () => document.querySelector('[data-zone=memory]').click(),
+    sit(target) {
+      seat = target;
+      player.x = target.x;
+      player.z = target.z;
+      heading = target.heading;
+    }
+  };
+  function stand() {
+    Object.assign(player, seat.exit);
+    seat = null;
+  }
+  controls.onAct = () => { if (seat) stand(); else near?.act(api); };
+  controls.onWave = () => { avatar?.wave(); avatar?.say('👋'); };
+
+  const hits = (x, z) => lobby.colliders.some((c) => Math.abs(x - c.x) < c.hx + 0.3 && Math.abs(z - c.z) < c.hz + 0.3);
+  const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
+
+  const resize = () => {
+    renderer.setSize(innerWidth, innerHeight, false);
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+  };
+  addEventListener('resize', resize);
+  resize();
+
+  renderer.setAnimationLoop((ms) => {
+    const dt = Math.min(0.05, (ms - last) / 1000 || 0);
+    last = ms;
+    const input = controls.read(dt);
+    const sin = Math.sin(input.yaw), cos = Math.cos(input.yaw);
+    const vx = -sin * input.y + cos * input.x;
+    const vz = -cos * input.y - sin * input.x;
+    const moving = Math.hypot(vx, vz) > 0.1;
+    if (moving && seat) stand();
+    if (moving) {
+      const x = clamp(player.x + vx * 3.4 * dt, 11.4);
+      const z = clamp(player.z + vz * 3.4 * dt, 10.4);
+      if (!hits(x, player.z)) player.x = x;
+      if (!hits(player.x, z)) player.z = z;
+      heading = Math.atan2(vx, vz);
+    }
+
+    near = lobby.targets.find((t) => Math.hypot(t.x - player.x, t.z - player.z) < 1.4) || null;
+    controls.setAction(seat ? 'قم 🧍' : near?.label() ?? null);
+
+    if (avatar) {
+      avatar.root.position.set(player.x, 0, player.z);
+      const turn = Math.atan2(Math.sin(heading - avatar.root.rotation.y), Math.cos(heading - avatar.root.rotation.y));
+      avatar.root.rotation.y += turn * Math.min(1, dt * 12);
+      avatar.update(dt, ms / 1000, seat ? 'sit' : moving ? 'walk' : 'idle');
+    }
+
+    // الكاميرا تتبع اللاعب وتبقى داخل الجدران
+    const cx = clamp(player.x + sin * 4.8, 11.6);
+    const cz = clamp(player.z + cos * 4.8, 10.6);
+    const k = snap ? 1 : 1 - Math.exp(-7 * dt);
+    snap = false;
+    camera.position.x += (cx - camera.position.x) * k;
+    camera.position.y += (3.1 - camera.position.y) * k;
+    camera.position.z += (cz - camera.position.z) * k;
+    look.x += (player.x - look.x) * k;
+    look.z += (player.z - look.z) * k;
+    camera.lookAt(look.x, 1.3, look.z);
+
+    if ((plaqueTimer -= dt) <= 0) { plaqueTimer = 0.25; lobby.update(); }
+    renderer.render(scene, camera);
+  });
+
+  return {
+    setPlayer(profile) {
+      if (avatar) scene.remove(avatar.root);
+      avatar = createAvatar(profile);
+      seat = null;
+      Object.assign(player, { x: 0, z: 4 });
+      heading = Math.PI * 0.75;
+      controls.reset();
+      snap = true;
+      scene.add(avatar.root);
+    }
+  };
 }
 
 async function boot() {
