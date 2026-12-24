@@ -109,15 +109,16 @@ async function startScene() {
 }
 
 async function buildWorld() {
-  const [THREE, { createMaterials }, { createLobby }, { createAvatar }, { createControls }] = await Promise.all([
-    import('three'), import('./textures.js'), import('./zones/lobby.js'), import('./avatar.js'), import('./controls.js')
+  const [THREE, { createMaterials, lite }, { createLobby }, { createAvatar }, { createControls }, { createMemory }] = await Promise.all([
+    import('three'), import('./textures.js'), import('./zones/lobby.js'), import('./avatar.js'), import('./controls.js'), import('./zones/memory.js')
   ]);
-  const renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  const renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: !lite, powerPreference: 'high-performance' });
+  let ratio = Math.min(devicePixelRatio, lite ? 1 : 1.75);
+  renderer.setPixelRatio(ratio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.25;
-  renderer.shadowMap.enabled = true;
+  renderer.toneMappingExposure = 1.2;
+  renderer.shadowMap.enabled = !lite;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
@@ -145,11 +146,18 @@ async function buildWorld() {
   Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, far: 35 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = 0.03;
-  scene.add(sun, new THREE.HemisphereLight(0xfff4dc, 0xa8794a, 1.4));
+  scene.add(sun, new THREE.HemisphereLight(0xfff4dc, 0xa8794a, lite ? 1.9 : 1.4));
 
-  const lobby = createLobby(scene, createMaterials());
+  const materials = createMaterials();
+  const lobby = createLobby(scene, materials);
+  const memory = createMemory(scene, materials);
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 60);
-  const active = () => !$('app').hidden && state.zone === 'lobby';
+  const active = () => !$('app').hidden;
+  const areas = {
+    lobby: { ...lobby, cx: 0, bx: 11.4, bz: 10.4, spawn: { x: 0, z: 4 }, yaw: -0.8, heading: Math.PI * 0.75 },
+    memory: { ...memory, cx: 50, bx: 5.5, bz: 5.5, spawn: { x: 50, z: 2 }, yaw: 0, heading: Math.PI }
+  };
+  let zone = 'lobby';
   const controls = createControls($('scene'), $('app'), active);
   document.body.classList.add('world3d');
 
@@ -159,6 +167,7 @@ async function buildWorld() {
   const api = {
     toast,
     openMemory: () => document.querySelector('[data-zone=memory]').click(),
+    openLobby: () => document.querySelector('[data-zone=lobby]').click(),
     sit(target) {
       seat = target;
       player.x = target.x;
@@ -173,7 +182,7 @@ async function buildWorld() {
   controls.onAct = () => { if (seat) stand(); else near?.act(api); };
   controls.onWave = () => { avatar?.wave(); avatar?.say('👋'); };
 
-  const hits = (x, z) => lobby.colliders.some((c) => Math.abs(x - c.x) < c.hx + 0.3 && Math.abs(z - c.z) < c.hz + 0.3);
+  const hits = (x, z) => areas[zone].colliders.some((c) => Math.abs(x - c.x) < c.hx + 0.3 && Math.abs(z - c.z) < c.hz + 0.3);
   const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
 
   const resize = () => {
@@ -184,9 +193,37 @@ async function buildWorld() {
   addEventListener('resize', resize);
   resize();
 
+  let frames = 0, spent = 0;
   renderer.setAnimationLoop((ms) => {
-    const dt = Math.min(0.05, (ms - last) / 1000 || 0);
+    const elapsed = (ms - last) / 1000 || 0;
+    const dt = Math.min(0.1, elapsed);
     last = ms;
+    // لا نرسم المشهد وهو مخفي
+    if (!active()) return;
+    frames += 1;
+    spent += Math.min(0.5, elapsed);
+    if (spent >= 2) {
+      // لو الإطارات قليلة نقلل دقة الرسم تلقائياً
+      if (frames / spent < 28 && ratio > 0.6) {
+        ratio = Math.max(0.6, ratio - 0.15);
+        renderer.setPixelRatio(ratio);
+        resize();
+      }
+      frames = spent = 0;
+    }
+    if (zone !== state.zone) {
+      // انتقال بين البهو وغرفة الذكريات
+      zone = state.zone;
+      const next = areas[zone];
+      Object.assign(player, next.spawn);
+      Object.assign(look, next.spawn);
+      seat = null;
+      heading = next.heading;
+      controls.reset(next.yaw);
+      plaqueTimer = 0;
+      snap = true;
+    }
+    const area = areas[zone];
     const input = controls.read(dt);
     const sin = Math.sin(input.yaw), cos = Math.cos(input.yaw);
     const vx = -sin * input.y + cos * input.x;
@@ -194,14 +231,14 @@ async function buildWorld() {
     const moving = Math.hypot(vx, vz) > 0.1;
     if (moving && seat) stand();
     if (moving) {
-      const x = clamp(player.x + vx * 3.4 * dt, 11.4);
-      const z = clamp(player.z + vz * 3.4 * dt, 10.4);
+      const x = area.cx + clamp(player.x + vx * 3.4 * dt - area.cx, area.bx);
+      const z = clamp(player.z + vz * 3.4 * dt, area.bz);
       if (!hits(x, player.z)) player.x = x;
       if (!hits(player.x, z)) player.z = z;
       heading = Math.atan2(vx, vz);
     }
 
-    near = lobby.targets.find((t) => Math.hypot(t.x - player.x, t.z - player.z) < 1.4) || null;
+    near = area.targets.find((t) => Math.hypot(t.x - player.x, t.z - player.z) < 1.4) || null;
     controls.setAction(seat ? 'قم 🧍' : near?.label() ?? null);
 
     if (avatar) {
@@ -212,8 +249,8 @@ async function buildWorld() {
     }
 
     // الكاميرا تتبع اللاعب وتبقى داخل الجدران
-    const cx = clamp(player.x + sin * 4.8, 11.6);
-    const cz = clamp(player.z + cos * 4.8, 10.6);
+    const cx = area.cx + clamp(player.x + sin * 4.8 - area.cx, area.bx + 0.2);
+    const cz = clamp(player.z + cos * 4.8, area.bz + 0.2);
     const k = snap ? 1 : 1 - Math.exp(-7 * dt);
     snap = false;
     camera.position.x += (cx - camera.position.x) * k;
@@ -223,7 +260,7 @@ async function buildWorld() {
     look.z += (player.z - look.z) * k;
     camera.lookAt(look.x, 1.3, look.z);
 
-    if ((plaqueTimer -= dt) <= 0) { plaqueTimer = 0.25; lobby.update(); }
+    if ((plaqueTimer -= dt) <= 0) { plaqueTimer = 0.25; area.update(); }
     renderer.render(scene, camera);
   });
 

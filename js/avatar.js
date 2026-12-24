@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lite } from './textures.js';
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.65, ...extra });
 const capsule = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 12);
@@ -94,13 +95,22 @@ export function createAvatar({ role, name, color }) {
     const halo = part(torch, sphere(0.16), new THREE.MeshBasicMaterial({
       color: 0xffc04a, transparent: true, opacity: 0.25, depthWrite: false }), 0, 0.42);
     halo.castShadow = false;
-    const light = new THREE.PointLight(0xffb347, 5, 6);
-    light.position.set(0, 0.45, 0);
-    torch.add(light);
+    if (!lite) {
+      const light = new THREE.PointLight(0xffb347, 5, 6);
+      light.position.set(0, 0.45, 0);
+      torch.add(light);
+    }
     const circle = part(root, new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({
       color: 0xffc867, transparent: true, opacity: 0.22, depthWrite: false }), 0, 0.035);
     circle.rotation.x = -Math.PI / 2;
     circle.castShadow = false;
+  }
+
+  if (lite) {
+    // ظل بسيط بدل الظلال الحقيقية
+    const blob = part(root, new THREE.CircleGeometry(0.33, 20), new THREE.MeshBasicMaterial({
+      color: 0x3d2814, transparent: true, opacity: 0.22, depthWrite: false }), 0, 0.04);
+    blob.rotation.x = -Math.PI / 2;
   }
 
   const label = sprite(name, 1.1);

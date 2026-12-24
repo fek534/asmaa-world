@@ -72,6 +72,6 @@ export function createControls(canvas, app, active) {
       actButton.hidden = !label;
       if (label && actButton.textContent !== label) actButton.textContent = label;
     },
-    reset() { yaw = -0.8; keys.clear(); releaseStick(); }
+    reset(angle = -0.8) { yaw = angle; keys.clear(); releaseStick(); }
   });
 }

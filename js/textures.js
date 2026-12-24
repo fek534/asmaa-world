@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+// الأجهزة اللمسية تأخذ النسخة الخفيفة
+export const lite = matchMedia('(pointer: coarse)').matches;
+
 function paint(draw) {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
@@ -11,7 +14,7 @@ function texture(canvas, repeat, isColor) {
   const t = new THREE.CanvasTexture(canvas);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(repeat, repeat);
-  t.anisotropy = 4;
+  t.anisotropy = lite ? 2 : 4;
   if (isColor) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -19,6 +22,7 @@ function texture(canvas, repeat, isColor) {
 // نفس الرسمة تُستخدم لللون، ونسخة فاتحة منها للخشونة والبروز
 function pbr(repeat, params, draw) {
   const base = paint(draw);
+  if (lite && !params.metalness) return new THREE.MeshLambertMaterial({ map: texture(base, repeat, true) });
   const data = texture(paint((g, s) => {
     g.drawImage(base, 0, 0);
     g.fillStyle = 'rgba(255,255,255,.65)';
