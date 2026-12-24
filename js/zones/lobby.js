@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DOORS, TEXT } from '../config.js';
 import { now, doorStatus } from '../state.js';
+import { lite } from '../textures.js';
 
 export function createLobby(scene, m) {
   const colliders = [];
@@ -13,6 +14,16 @@ export function createLobby(scene, m) {
     mesh.castShadow = mesh.receiveShadow = true;
     parent.add(mesh);
     return mesh;
+  }
+  // نسخ متكررة برسمة واحدة
+  function instances(geometry, material, spots, colors) {
+    const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
+    const matrix = new THREE.Matrix4();
+    spots.forEach(([x, y, z], i) => {
+      mesh.setMatrixAt(i, matrix.makeTranslation(x, y, z));
+      if (colors) mesh.setColorAt(i, new THREE.Color(colors[i % colors.length]));
+    });
+    scene.add(mesh);
   }
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const block = (x, z, hx, hz) => colliders.push({ x, z, hx, hz });
@@ -43,9 +54,12 @@ export function createLobby(scene, m) {
 
   function makePlaque(parent) {
     const canvas = document.createElement('canvas');
-    canvas.width = 384; canvas.height = 288;
+    const scale = lite ? 2 / 3 : 1;
+    canvas.width = 384 * scale; canvas.height = 288 * scale;
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
+    map.generateMipmaps = false;
+    map.minFilter = THREE.LinearFilter;
     add(new THREE.PlaneGeometry(1.5, 1.125),
       new THREE.MeshBasicMaterial({ map, toneMapped: false }), 0, 1.9, 0.11, parent);
     let last = '';
@@ -54,6 +68,7 @@ export function createLobby(scene, m) {
       if (key === last) return;
       last = key;
       const g = canvas.getContext('2d');
+      g.setTransform(scale, 0, 0, scale, 0, 0);
       g.fillStyle = bright ? '#ffefb5' : '#fbf5e8';
       g.fillRect(0, 0, 384, 288);
       g.strokeStyle = '#a87c24'; g.lineWidth = 14; g.strokeRect(7, 7, 370, 274);
@@ -138,32 +153,36 @@ export function createLobby(scene, m) {
     });
   }
 
-  const crystal = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff0c8, emissiveIntensity: 0.7, roughness: 0.1 });
-  const gem = new THREE.OctahedronGeometry(0.11);
+  const gems = [];
   for (const [x, z] of [[0, -1], [-5, 3], [5, 3]]) {
     add(new THREE.CylinderGeometry(0.025, 0.025, 2, 8), m.gold, x, 6.2, z);
     for (const [radius, y, count] of [[0.85, 5, 14], [0.45, 5.4, 8]]) {
-      add(new THREE.TorusGeometry(radius, 0.045, 8, 32), m.gold, x, y, z).rotation.x = Math.PI / 2;
+      add(new THREE.TorusGeometry(radius, 0.045, 6, 24), m.gold, x, y, z).rotation.x = Math.PI / 2;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2;
-        add(gem, crystal, x + Math.cos(a) * radius, y - 0.2, z + Math.sin(a) * radius).castShadow = false;
+        gems.push([x + Math.cos(a) * radius, y - 0.2, z + Math.sin(a) * radius]);
       }
     }
-    const light = new THREE.PointLight(0xffd9a0, 14, 14);
-    light.position.set(x, 4.6, z);
-    scene.add(light);
-  }
-
-  const balloon = new THREE.SphereGeometry(0.27, 16, 12);
-  const colors = [0x9e2f4f, 0xe2b84f, 0xf4b9c8, 0xfff1cd].map((color) =>
-    new THREE.MeshStandardMaterial({ color, roughness: 0.25 }));
-  for (const [x, z, rotation, radius] of [[-10.6, 7, Math.PI / 2, 1.9], [0, -10.4, 0, 3.6], [10.8, 7, -Math.PI / 2, 2.2]]) {
-    const g = group(x, z, rotation);
-    for (let i = 0; i <= 22; i++) {
-      const a = (i / 22) * Math.PI;
-      add(balloon, colors[i % 4], Math.cos(a) * radius, 1.8 + Math.sin(a) * radius, i % 2 * 0.18, g);
+    if (!lite) {
+      const light = new THREE.PointLight(0xffd9a0, 14, 14);
+      light.position.set(x, 4.6, z);
+      scene.add(light);
     }
   }
+  instances(new THREE.OctahedronGeometry(0.11), new THREE.MeshBasicMaterial({ color: 0xfff3cf }), gems);
+
+  const balloons = [];
+  const count = lite ? 14 : 22;
+  for (const [x, z, rotation, radius] of [[-10.6, 7, Math.PI / 2, 1.9], [0, -10.4, 0, 3.6], [10.8, 7, -Math.PI / 2, 2.2]]) {
+    const cos = Math.cos(rotation), sin = Math.sin(rotation);
+    for (let i = 0; i <= count; i++) {
+      const a = (i / count) * Math.PI;
+      const lx = Math.cos(a) * radius, lz = (i % 2) * 0.18;
+      balloons.push([x + lx * cos + lz * sin, 1.8 + Math.sin(a) * radius, z - lx * sin + lz * cos]);
+    }
+  }
+  instances(new THREE.SphereGeometry(0.3, lite ? 10 : 16, lite ? 8 : 12), new THREE.MeshLambertMaterial(),
+    balloons, [0x9e2f4f, 0xe2b84f, 0xf4b9c8, 0xfff1cd]);
 
   return {
     colliders,
