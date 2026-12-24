@@ -52,7 +52,7 @@ body.world3d #lobby{display:none}
 #scene{touch-action:none}
 #app{pointer-events:none}
 #app header,#previewBar,#timeNote,nav,#memory{pointer-events:auto}
-#app:has(#memory:not([hidden])) .game{display:none}
+body.world3d #memory{display:none}
 .stick{position:absolute;left:18px;bottom:calc(84px + env(safe-area-inset-bottom,0px));width:116px;height:116px;border-radius:50%;background:#fbf5e899;border:3px solid var(--gold);pointer-events:auto;touch-action:none;user-select:none}
 .stick i{position:absolute;left:34px;top:34px;width:42px;height:42px;border-radius:50%;background:var(--gold)}
 .act,.wave{position:absolute;right:18px;pointer-events:auto;border:3px solid var(--gold);border-radius:99px;background:var(--ivory);font-weight:800}
