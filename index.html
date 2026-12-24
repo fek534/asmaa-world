@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6ead2">
+  <title>عالم أسماء — رحلة الـ 19</title>
+  <link rel="icon" href="data:,">
+  <link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@700&family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+</head>
+<body>
+  <canvas id="scene" aria-hidden="true"></canvas>
+
+  <section id="loading" class="screen">
+    <p class="card">جارٍ فتح أبواب القصر…<small>لو فضلت الرسالة دي، شغّل المشروع من خادم (GitHub Pages) مش من ملف على الجهاز.</small></p>
+  </section>
+
+  <section id="login" class="screen" hidden>
+    <div class="card arch">
+      <h1>عالم أسماء</h1>
+      <p>رحلة الـ 19 تبدأ من هنا</p>
+      <button id="googleBtn" class="btn">الدخول بحساب Google</button>
+      <div id="mockBox" hidden>
+        <label for="mockEmail">وضع تجريبي: اكتب أي بريد للدخول</label>
+        <input id="mockEmail" type="email" dir="ltr" placeholder="name@example.com" autocomplete="email">
+        <button id="mockBtn" class="btn">دخول تجريبي</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="profile" class="screen" hidden>
+    <div class="card">
+      <h2>عرّفنا بنفسك</h2>
+      <label for="nameInput">اسمك الظاهر</label>
+      <input id="nameInput" maxlength="24">
+      <p>لون الأفاتار</p>
+      <div id="swatches" role="group" aria-label="لون الأفاتار"></div>
+      <label for="photoInput">صورة مصغرة (اختياري)</label>
+      <input id="photoInput" type="file" accept="image/*">
+      <button id="saveProfile" class="btn">ادخل القصر</button>
+    </div>
+  </section>
+
+  <main id="app" hidden>
+    <header>
+      <span id="avatar"></span>
+      <div class="title"><strong id="zoneTitle"></strong><small id="userLine"></small></div>
+      <button id="muteBtn" class="icon"></button>
+      <button id="logoutBtn" class="icon">خروج</button>
+    </header>
+    <div id="previewBar" hidden>
+      <button data-preview="real">الوقت الحقيقي</button>
+      <button data-preview="day">25 يناير 2027</button>
+      <button data-preview="memory">26 يناير 2027</button>
+    </div>
+    <p id="timeNote"></p>
+    <div class="content">
+      <div id="lobby" class="doors"></div>
+      <div id="memory" hidden></div>
+    </div>
+    <nav>
+      <button data-zone="lobby">الأبواب السبعة</button>
+      <button data-zone="memory">منطقة الذكريات</button>
+    </nav>
+  </main>
+
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
